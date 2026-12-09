@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portal de la Urbanización</title>
+<style>
+:root{--p:#14532d;--p2:#166534;--bg:#f4f6f5;--c:#fff;--t:#1f2937;--m:#6b7280;--b:#e5e7eb}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t)}
+.hide{display:none!important}
+#login{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#14532d,#22624a)}
+.box,.card{background:var(--c);border-radius:12px;padding:20px;box-shadow:0 2px 10px #0001}
+.box{width:100%;max-width:360px}
+label{display:block;font-size:13px;color:var(--m);margin-bottom:4px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--b);border-radius:8px;font:inherit;background:#fff}
+button{background:var(--p2);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer}
+button.sm{padding:5px 10px;font-size:13px}button.sec{background:#e5e7eb;color:var(--t)}button.red{background:#b91c1c}
+#app{display:flex;min-height:100vh}
+nav{width:230px;background:var(--p);color:#fff;padding:16px;display:flex;flex-direction:column;gap:4px}
+nav button{background:none;text-align:left}nav button.on,nav button:hover{background:#ffffff26}
+nav small{opacity:.7;margin:12px 0 4px}
+main{flex:1;padding:24px;min-width:0}h1{margin:0 0 16px;font-size:22px}
+form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin-bottom:16px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--b);white-space:nowrap}th{color:var(--m);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.stats b{display:block;font-size:30px;color:var(--p)}
+.tag{padding:2px 8px;border-radius:99px;font-size:12px;background:#e5e7eb}.Aprobada{background:#dcfce7}.Rechazada{background:#fee2e2}.Pendiente{background:#fef9c3}
+#placa{font-size:32px;text-align:center;text-transform:uppercase;letter-spacing:3px}
+.res{margin-top:16px;padding:20px;border-radius:12px;text-align:center;font-size:18px}.ok{background:#dcfce7;border:2px solid #16a34a}.no{background:#fee2e2;border:2px solid #dc2626}
+@media(max-width:760px){#app{flex-direction:column}nav{width:100%;flex-direction:row;overflow-x:auto;padding:8px}nav button{white-space:nowrap}nav small,nav b{display:none}main{padding:14px}}
+</style>
+</head>
+<body>
+<section id="login">
+ <form class="box" id="flog">
+  <h1>🏘️ Portal de la Urbanización</h1>
+  <p><label>Usuario</label><input name="u" required autocomplete="username"></p>
+  <p><label>Contraseña</label><input name="p" type="password" required></p>
+  <button style="width:100%">Ingresar</button>
+  <p id="err" style="color:#b91c1c"></p>
+  <small style="color:var(--m)">Demo: admin / admin123 &nbsp;·&nbsp; guardia / guardia123</small>
+ </form>
+</section>
+<div id="app" class="hide"><nav id="nav"></nav><main id="main"></main></div>
+<script>
+// PROTOTIPO: datos ficticios guardados solo en este navegador. El login NO es seguro.
+const seed={
+ usuarios:[{id:1,nombre:"Administrador",usuario:"admin",clave:"admin123",rol:"Administrador"},{id:2,nombre:"Guardia",usuario:"guardia",clave:"guardia123",rol:"Consultor"}],
+ propietarios:[{id:1,nombre:"Persona de Ejemplo",mz:"10",villa:"5",tipo:"Propietario",telefono:"0990000000",correo:"ejemplo@correo.com"}],
+ vehiculos:[{id:1,propietario:"1",placa:"GAB-1234",marca:"Chevrolet",color:"Blanco"}],
+ solicitudes:[]
+};
+let db=seed;try{db=JSON.parse(localStorage.getItem("portal"))||seed}catch(e){}
+const save=()=>{try{localStorage.setItem("portal",JSON.stringify(db))}catch(e){}};
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const norm=v=>v.toUpperCase().replace(/[^A-Z0-9]/g,"");
+const owner=id=>db.propietarios.find(p=>p.id==id);
+const ownerTxt=id=>{const p=owner(id);return p?`${p.nombre} (Mz ${p.mz} V ${p.villa})`:"—"};
+let me,view,editing=null;
+
+const mods={
+ propietarios:{t:"Propietarios e inquilinos",f:[["nombre","Nombre"],["mz","Mz"],["villa","Villa"],["tipo","Tipo",["Propietario","Inquilino"]],["telefono","Teléfono","tel"],["correo","Correo","email"]]},
+ vehiculos:{t:"Vehículos",f:[["propietario","Propietario / Inquilino","owner"],["placa","Placa"],["marca","Marca"],["color","Color"]]},
+ solicitudes:{t:"Solicitudes de requerimiento",f:[["propietario","Solicitante","owner"],["tipo","Requerimiento",["Préstamo de espacio","Préstamo de carpa"]],["fecha","Fecha de uso","date"],["detalle","Detalle"],["estado","Estado",["Pendiente","Aprobada","Rechazada"]]]},
+ usuarios:{t:"Usuarios y roles",f:[["nombre","Nombre"],["usuario","Usuario"],["clave","Contraseña","password"],["rol","Rol",["Consultor","Administrador"]]]}
+};
+
+function field([k,l,type],val=""){
+ let el;
+ if(type==="owner"||Array.isArray(type)){
+  const o=type==="owner"?db.propietarios.map(p=>[p.id,ownerTxt(p.id)]):type.map(x=>[x,x]);
+  el=`<select name="${k}" required>${o.map(([v,t])=>`<option value="${esc(v)}" ${v==val?"selected":""}>${esc(t)}</option>`).join("")}</select>`;
+ }else el=`<input name="${k}" type="${type||"text"}" value="${esc(val)}" required>`;
+ return `<div><label>${l}</label>${el}</div>`;
+}
+
+function go(v){view=v;editing=null;render()}
+function render(){
+ const admin=me.rol==="Administrador";
+ const items=[["consulta","🔍 Consultar placa"]];
+ if(admin)items.unshift(["inicio","🏠 Inicio"]);
+ const adm=admin?[["propietarios","👤 Propietarios"],["vehiculos","🚗 Vehículos"],["solicitudes","📋 Solicitudes"],["usuarios","🔐 Usuarios"]]:[];
+ const btn=([k,t])=>`<button class="${view===k?"on":""}" onclick="go('${k}')">${t}</button>`;
+ $("#nav").innerHTML=`<b>🏘️ ${esc(me.nombre)}</b>${items.map(btn).join("")}${admin?"<small>ADMINISTRACIÓN</small>":""}${adm.map(btn).join("")}<button onclick="location.reload()">↩ Salir</button>`;
+ const m=$("#main");
+ if(view==="inicio"){
+  m.innerHTML=`<h1>Resumen</h1><div class="stats">${[["Residentes",db.propietarios.length],["Vehículos",db.vehiculos.length],["Solicitudes pendientes",db.solicitudes.filter(s=>s.estado==="Pendiente").length],["Usuarios",db.usuarios.length]].map(([t,n])=>`<div class="card">${t}<b>${n}</b></div>`).join("")}</div>`;
+ }else if(view==="consulta"){
+  m.innerHTML=`<h1>Consultar placa</h1><div class="card" style="max-width:440px;margin:auto"><input id="placa" placeholder="ABC-1234" oninput="buscar(this.value)"><div id="res"></div></div>`;
+ }else crud(m);
+}
+
+function buscar(q){
+ const r=$("#res"),n=norm(q);
+ if(n.length<6){r.innerHTML="";return}
+ const v=db.vehiculos.find(v=>norm(v.placa)===n);
+ if(!v){r.innerHTML=`<div class="res no"><b>⛔ NO REGISTRADO</b><br>Verificar antes de permitir el ingreso</div>`;return}
+ const p=owner(v.propietario)||{};
+ r.innerHTML=`<div class="res ok"><b>✅ ES DE LA ETAPA</b><br>${esc(p.nombre)}<br>Mz ${esc(p.mz)} · Villa ${esc(p.villa)} · ${esc(p.tipo)}<br>${esc(v.marca)} ${esc(v.color)}</div>`;
+}
+
+function crud(m){
+ const M=mods[view],rows=db[view],cur=rows.find(r=>r.id===editing)||{};
+ const cols=M.f.filter(f=>f[0]!=="clave");
+ const cell=(r,[k,,type])=>type==="owner"?esc(ownerTxt(r[k])):k==="estado"?`<span class="tag ${esc(r[k])}">${esc(r[k])}</span>`:esc(r[k]);
+ const needOwner=M.f.some(f=>f[2]==="owner")&&!db.propietarios.length;
+ m.innerHTML=`<h1>${M.t}</h1>
+ <div class="card">${needOwner?"<p>Primero registre un propietario.</p>":`<form class="grid" id="f">${M.f.map(f=>field(f,cur[f[0]])).join("")}<div><button>${editing?"Guardar cambios":"+ Crear"}</button> ${editing?`<button type="button" class="sec" onclick="go(view)">Cancelar</button>`:""}</div></form>`}</div><br>
+ <div class="card"><input placeholder="Buscar..." oninput="filtrar(this.value)"><div class="tw"><table><thead><tr>${cols.map(f=>`<th>${f[1]}</th>`).join("")}<th></th></tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(f=>`<td>${cell(r,f)}</td>`).join("")}<td><button class="sm sec" onclick="editar(${r.id})">Editar</button> <button class="sm red" onclick="borrar(${r.id})">Eliminar</button></td></tr>`).join("")}</tbody></table></div></div>`;
+ const f=$("#f");
+ if(f)f.onsubmit=e=>{
+  e.preventDefault();
+  const d=Object.fromEntries(new FormData(f));
+  if(d.placa){d.placa=d.placa.toUpperCase().trim();if(rows.some(r=>r.id!==editing&&norm(r.placa)===norm(d.placa)))return alert("Esa placa ya está registrada")}
+  if(d.usuario&&rows.some(r=>r.id!==editing&&r.usuario===d.usuario))return alert("Ese usuario ya existe");
+  if(editing===me.id&&view==="usuarios"&&d.rol!=="Administrador")return alert("No puede quitarse su propio rol de administrador");
+  if(editing)Object.assign(cur,d);else rows.push({id:Date.now(),...d});
+  save();go(view);
+ };
+}
+function filtrar(q){document.querySelectorAll("tbody tr").forEach(tr=>tr.classList.toggle("hide",!tr.textContent.toLowerCase().includes(q.toLowerCase())))}
+function editar(id){editing=id;render();scrollTo(0,0)}
+function borrar(id){
+ if(view==="usuarios"&&id===me.id)return alert("No puede eliminar su propio usuario");
+ if(view==="propietarios"&&[...db.vehiculos,...db.solicitudes].some(x=>x.propietario==id))return alert("Tiene vehículos o solicitudes asociadas");
+ if(!confirm("¿Eliminar registro?"))return;
+ db[view]=db[view].filter(r=>r.id!==id);save();go(view);
+}
+$("#flog").onsubmit=e=>{
+ e.preventDefault();
+ const {u,p}=Object.fromEntries(new FormData(e.target));
+ me=db.usuarios.find(x=>x.usuario===u&&x.clave===p);
+ if(!me)return $("#err").textContent="Usuario o contraseña incorrectos";
+ $("#login").classList.add("hide");$("#app").classList.remove("hide");
+ go(me.rol==="Administrador"?"inicio":"consulta");
+};
+</script>
+</body>
+</html>
