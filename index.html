@@ -27,6 +27,12 @@ form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
 #placa{font-size:32px;text-align:center;text-transform:uppercase;letter-spacing:3px}
 .res{margin-top:16px;padding:20px;border-radius:12px;text-align:center;font-size:18px}.ok{background:#dcfce7;border:2px solid #16a34a}.no{background:#fee2e2;border:2px solid #dc2626}
 @media(max-width:760px){#app{flex-direction:column}nav{width:100%;flex-direction:row;overflow-x:auto;padding:8px}nav button{white-space:nowrap}nav small,nav b{display:none}main{padding:14px}}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}.bar>div{min-width:150px}
+.Pagada{background:#dcfce7}.num{text-align:right}tfoot td{font-weight:700}
+#toast{position:fixed;right:16px;bottom:16px;background:#111827;color:#fff;padding:12px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:.3s;z-index:9}#toast.on{opacity:1}
+.ph{display:none}
+@page{margin:12mm}
+@media print{nav,.noprint,#toast{display:none!important}body{background:#fff}#app{display:block}main{padding:0}.card{box-shadow:none;padding:0}.tw{overflow:visible}table{font-size:10px}th,td{padding:4px;white-space:normal;border:1px solid #bbb}.tag{background:none;padding:0}.ph{display:block;margin-bottom:10px}}
 </style>
 </head>
 <body>
@@ -37,19 +43,27 @@ form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
   <p><label>Contraseña</label><input name="p" type="password" required></p>
   <button style="width:100%">Ingresar</button>
   <p id="err" style="color:#b91c1c"></p>
-  <small style="color:var(--m)">Demo: admin / admin123 &nbsp;·&nbsp; guardia / guardia123</small>
+  <small style="color:var(--m)">Demo: admin / admin123 · consultor / consultor123 · guardia / guardia123</small>
  </form>
 </section>
+<div id="toast"></div>
 <div id="app" class="hide"><nav id="nav"></nav><main id="main"></main></div>
 <script>
 // PROTOTIPO: datos ficticios guardados solo en este navegador. El login NO es seguro.
 const seed={
- usuarios:[{id:1,nombre:"Administrador",usuario:"admin",clave:"admin123",rol:"Administrador"},{id:2,nombre:"Guardia",usuario:"guardia",clave:"guardia123",rol:"Consultor"}],
+ usuarios:[{id:1,nombre:"Administrador",usuario:"admin",clave:"admin123",rol:"Administrador"},{id:2,nombre:"Guardia",usuario:"guardia",clave:"guardia123",rol:"Guardia"},{id:3,nombre:"Consultor",usuario:"consultor",clave:"consultor123",rol:"Consultor"}],
  propietarios:[{id:1,nombre:"Persona de Ejemplo",mz:"10",villa:"5",tipo:"Propietario",telefono:"0990000000",correo:"ejemplo@correo.com"}],
  vehiculos:[{id:1,propietario:"1",placa:"GAB-1234",marca:"Chevrolet",color:"Blanco"}],
- solicitudes:[]
+ solicitudes:[],
+ alicuotas:[],
+ config:{nombre:"Urbanización",valor:25},
+ version:2
 };
-let db=seed;try{db=JSON.parse(localStorage.getItem("portal"))||seed}catch(e){}
+function migrar(d){
+ if(!d.version){const g=d.usuarios.find(u=>u.usuario==="guardia");if(g)g.rol="Guardia";if(!d.usuarios.some(u=>u.usuario==="consultor"))d.usuarios.push({...seed.usuarios[2]});d.version=2}
+ d.alicuotas=d.alicuotas||[];d.config=d.config||{...seed.config};return d;
+}
+let db=structuredClone(seed);try{const d=JSON.parse(localStorage.getItem("portal"));if(d)db=migrar(d)}catch(e){}
 const save=()=>{try{localStorage.setItem("portal",JSON.stringify(db))}catch(e){}};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
@@ -62,7 +76,7 @@ const mods={
  propietarios:{t:"Propietarios e inquilinos",f:[["nombre","Nombre"],["mz","Mz"],["villa","Villa"],["tipo","Tipo",["Propietario","Inquilino"]],["telefono","Teléfono","tel"],["correo","Correo","email"]]},
  vehiculos:{t:"Vehículos",f:[["propietario","Propietario / Inquilino","owner"],["placa","Placa"],["marca","Marca"],["color","Color"]]},
  solicitudes:{t:"Solicitudes de requerimiento",f:[["propietario","Solicitante","owner"],["tipo","Requerimiento",["Préstamo de espacio","Préstamo de carpa"]],["fecha","Fecha de uso","date"],["detalle","Detalle"],["estado","Estado",["Pendiente","Aprobada","Rechazada"]]]},
- usuarios:{t:"Usuarios y roles",f:[["nombre","Nombre"],["usuario","Usuario"],["clave","Contraseña","password"],["rol","Rol",["Consultor","Administrador"]]]}
+ usuarios:{t:"Usuarios y roles",f:[["nombre","Nombre"],["usuario","Usuario"],["clave","Contraseña","password"],["rol","Rol",["Administrador","Consultor","Guardia"]]]}
 };
 
 function field([k,l,type],val=""){
@@ -77,14 +91,20 @@ function field([k,l,type],val=""){
 function go(v){view=v;editing=null;render()}
 function render(){
  const admin=me.rol==="Administrador";
- const items=[["consulta","🔍 Consultar placa"]];
- if(admin)items.unshift(["inicio","🏠 Inicio"]);
- const adm=admin?[["propietarios","👤 Propietarios"],["vehiculos","🚗 Vehículos"],["solicitudes","📋 Solicitudes"],["usuarios","🔐 Usuarios"]]:[];
- const btn=([k,t])=>`<button class="${view===k?"on":""}" onclick="go('${k}')">${t}</button>`;
- $("#nav").innerHTML=`<b>🏘️ ${esc(me.nombre)}</b>${items.map(btn).join("")}${admin?"<small>ADMINISTRACIÓN</small>":""}${adm.map(btn).join("")}<button onclick="location.reload()">↩ Salir</button>`;
+ const link=([k,t])=>`<button class="${view===k?"on":""}" onclick="go('${k}')">${t}</button>`;
+ let html=`<b>🏘️ ${esc(me.nombre)}</b>`;
+ if(admin)html+=link(["inicio","🏠 Inicio"]);
+ html+=link(["consulta","🔍 Consultar placa"]);
+ if(me.rol!=="Guardia")html+=link(["reportes","🖨️ Reportes"]);
+ if(admin)html+="<small>ADMINISTRACIÓN</small>"+[["propietarios","👤 Propietarios"],["vehiculos","🚗 Vehículos"],["alicuotas","💵 Alícuotas"],["solicitudes","📋 Solicitudes"],["usuarios","🔐 Usuarios"],["ajustes","⚙️ Ajustes"]].map(link).join("");
+ $("#nav").innerHTML=html+`<button onclick="location.reload()">↩ Salir</button>`;
  const m=$("#main");
  if(view==="inicio"){
-  m.innerHTML=`<h1>Resumen</h1><div class="stats">${[["Residentes",db.propietarios.length],["Vehículos",db.vehiculos.length],["Solicitudes pendientes",db.solicitudes.filter(s=>s.estado==="Pendiente").length],["Usuarios",db.usuarios.length]].map(([t,n])=>`<div class="card">${t}<b>${n}</b></div>`).join("")}</div>`;
+  const mes=db.alicuotas.filter(x=>x.anio==anioHoy()&&x.mes==mesHoy());
+  m.innerHTML=`<h1>Resumen</h1><div class="stats">${[["Residentes",db.propietarios.length],["Vehículos",db.vehiculos.length],["Solicitudes pendientes",db.solicitudes.filter(s=>s.estado==="Pendiente").length],[`Recaudado ${MESES[mesHoy()-1]}`,money(suma(mes.filter(x=>x.estado==="Pagada")))],[`Por cobrar ${MESES[mesHoy()-1]}`,money(suma(mes.filter(x=>x.estado!=="Pagada")))],["Total pendiente acumulado",money(suma(db.alicuotas.filter(x=>x.estado!=="Pagada")))]].map(([t,n])=>`<div class="card">${t}<b>${n}</b></div>`).join("")}</div>`;
+ }else if(view==="alicuotas"){alicuotas(m)
+ }else if(view==="reportes"){reportes(m)
+ }else if(view==="ajustes"){ajustes(m)
  }else if(view==="consulta"){
   m.innerHTML=`<h1>Consultar placa</h1><div class="card" style="max-width:440px;margin:auto"><input id="placa" placeholder="ABC-1234" oninput="buscar(this.value)"><div id="res"></div></div>`;
  }else crud(m);
@@ -115,16 +135,122 @@ function crud(m){
   if(d.usuario&&rows.some(r=>r.id!==editing&&r.usuario===d.usuario))return alert("Ese usuario ya existe");
   if(editing===me.id&&view==="usuarios"&&d.rol!=="Administrador")return alert("No puede quitarse su propio rol de administrador");
   if(editing)Object.assign(cur,d);else rows.push({id:Date.now(),...d});
-  save();go(view);
+  save();go(view);aviso("Guardado");
  };
 }
 function filtrar(q){document.querySelectorAll("tbody tr").forEach(tr=>tr.classList.toggle("hide",!tr.textContent.toLowerCase().includes(q.toLowerCase())))}
 function editar(id){editing=id;render();scrollTo(0,0)}
 function borrar(id){
  if(view==="usuarios"&&id===me.id)return alert("No puede eliminar su propio usuario");
- if(view==="propietarios"&&[...db.vehiculos,...db.solicitudes].some(x=>x.propietario==id))return alert("Tiene vehículos o solicitudes asociadas");
+ if(view==="propietarios"&&[...db.vehiculos,...db.solicitudes,...db.alicuotas].some(x=>x.propietario==id))return alert("Tiene vehículos, solicitudes o alícuotas asociadas");
  if(!confirm("¿Eliminar registro?"))return;
  db[view]=db[view].filter(r=>r.id!==id);save();go(view);
+}
+const MESES=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+const hoy=()=>new Date().toLocaleDateString("sv-SE");
+const anioHoy=()=>+hoy().slice(0,4), mesHoy=()=>+hoy().slice(5,7);
+const money=n=>"$"+Number(n).toFixed(2);
+const suma=l=>l.reduce((t,x)=>t+Math.round(x.valor*100),0)/100;
+const porCasa=(a,b)=>String(a.mz).localeCompare(String(b.mz),"es",{numeric:true})||String(a.villa).localeCompare(String(b.villa),"es",{numeric:true});
+const casa=x=>norm(String(x.mz))+"-"+norm(String(x.villa));
+const nombreDe=id=>owner(id)?.nombre||"—";
+let per={anio:anioHoy(),mes:mesHoy()}, rep={tipo:"mes",anio:anioHoy(),mes:mesHoy()};
+function aviso(t){const e=$("#toast");e.textContent=t;e.classList.add("on");setTimeout(()=>e.classList.remove("on"),2200)}
+const anios=()=>[...new Set([anioHoy()-1,anioHoy(),anioHoy()+1,...db.alicuotas.map(x=>+x.anio)])].sort();
+const sel=(label,id,opts,val,fn)=>`<div><label>${label}</label><select id="${id}" onchange="${fn}">${opts.map(([v,t])=>`<option value="${v}" ${v==val?"selected":""}>${t}</option>`).join("")}</select></div>`;
+const optMes=()=>MESES.map((t,i)=>[i+1,t]), optAnio=()=>anios().map(a=>[a,a]);
+const tabla=(cab,filas,pie)=>`<div class="tw"><table><thead><tr>${cab.map(c=>`<th>${c}</th>`).join("")}</tr></thead><tbody>${filas.map(f=>`<tr>${f.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="${cab.length}">Sin registros</td></tr>`}</tbody>${pie?`<tfoot><tr>${pie.map(c=>`<td>${c}</td>`).join("")}</tr></tfoot>`:""}</table></div>`;
+const tag=e=>`<span class="tag ${esc(e)}">${esc(e)}</span>`;
+const delPeriodo=p=>db.alicuotas.filter(x=>x.anio==p.anio&&x.mes==p.mes).sort(porCasa);
+
+function alicuotas(m){
+ const l=delPeriodo(per);
+ m.innerHTML=`<h1>Alícuotas</h1><div class="card"><div class="bar">
+ ${sel("Mes","am",optMes(),per.mes,"per.mes=+this.value;render()")}${sel("Año","aa",optAnio(),per.anio,"per.anio=+this.value;render()")}
+ <div><label>Valor ($)</label><input id="av" type="number" min="0.01" step="0.01" value="${esc(db.config.valor)}"></div>
+ <button onclick="generar()">Generar cobros del mes</button></div>
+ <p>Recaudado: <b>${money(suma(l.filter(x=>x.estado==="Pagada")))}</b> · Pendiente: <b>${money(suma(l.filter(x=>x.estado!=="Pagada")))}</b></p>
+ <div class="bar"><div><label>Forma de pago al cobrar</label><select id="forma"><option>Transferencia</option><option>Efectivo</option><option>Depósito</option></select></div><div><label>Fecha de pago</label><input id="fpago" type="date" value="${hoy()}"></div></div>
+ <input placeholder="Buscar..." oninput="filtrar(this.value)">
+ ${tabla(["Mz","Villa","Responsable","Valor","Estado","Pago",""],l.map(x=>[esc(x.mz),esc(x.villa),esc(nombreDe(x.propietario)),money(x.valor),tag(x.estado),x.estado==="Pagada"?esc(x.fecha+" · "+x.forma):"—",
+ (x.estado==="Pagada"?`<button class="sm sec" onclick="anular(${x.id})">Anular pago</button>`:`<button class="sm" onclick="pagar(${x.id})">Registrar pago</button> <button class="sm red" onclick="quitar(${x.id})">Eliminar</button>`)]))}</div>`;
+}
+function generar(){
+ const valor=Math.round($("#av").value*100)/100;
+ if(!(valor>0))return alert("Ingrese un valor mayor a cero");
+ const casas={};
+ // una sola alícuota por villa; responde el propietario y, si no está registrado, el inquilino
+ db.propietarios.forEach(p=>{if(!casas[casa(p)]||p.tipo==="Propietario")casas[casa(p)]=p});
+ const ya=new Set(delPeriodo(per).map(casa));
+ const nuevos=Object.values(casas).filter(p=>!ya.has(casa(p)));
+ nuevos.forEach((p,i)=>db.alicuotas.push({id:Date.now()+i,propietario:p.id,mz:p.mz,villa:p.villa,anio:per.anio,mes:per.mes,valor,estado:"Pendiente",fecha:"",forma:""}));
+ db.config.valor=valor;save();render();aviso(nuevos.length?`${nuevos.length} cobro(s) generado(s)`:"Ese mes ya está generado");
+}
+function pagar(id){
+ const f=$("#fpago").value;if(!f)return alert("Indique la fecha de pago");
+ Object.assign(db.alicuotas.find(x=>x.id===id),{estado:"Pagada",fecha:f,forma:$("#forma").value});save();render();aviso("Pago registrado");
+}
+function anular(id){if(!confirm("¿Anular este pago?"))return;Object.assign(db.alicuotas.find(x=>x.id===id),{estado:"Pendiente",fecha:"",forma:""});save();render()}
+function quitar(id){if(!confirm("¿Eliminar este cobro?"))return;db.alicuotas=db.alicuotas.filter(x=>x.id!==id);save();render()}
+
+const REPORTES=[["mes","Alícuotas por mes"],["anio","Alícuotas por año"],["morosos","Valores pendientes"],["propietarios","Propietarios e inquilinos"],["vehiculos","Vehículos"],["solicitudes","Solicitudes"]];
+function datosReporte(){
+ const t=rep.tipo;
+ if(t==="mes"){const l=delPeriodo(rep);return{sub:`${MESES[rep.mes-1]} ${rep.anio}`,cab:["Mz","Villa","Responsable","Valor","Estado","Fecha de pago","Forma"],
+  filas:l.map(x=>[x.mz,x.villa,nombreDe(x.propietario),money(x.valor),x.estado,x.fecha,x.forma]),
+  nota:`Emitido: ${money(suma(l))} · Recaudado: ${money(suma(l.filter(x=>x.estado==="Pagada")))} · Pendiente: ${money(suma(l.filter(x=>x.estado!=="Pagada")))}`}}
+ if(t==="anio"){const l=db.alicuotas.filter(x=>x.anio==rep.anio),pag=l.filter(x=>x.estado==="Pagada");
+  const casas=[...new Map(l.sort(porCasa).map(x=>[casa(x),x])).values()];
+  return{sub:`Año ${rep.anio} (P = pendiente, — = sin cobro)`,cab:["Mz","Villa",...MESES.map(n=>n.slice(0,3)),"Pagado","Pendiente"],
+  filas:casas.map(c=>{const mias=l.filter(x=>casa(x)===casa(c));return[c.mz,c.villa,...MESES.map((_,i)=>{const x=mias.find(y=>y.mes==i+1);return !x?"—":x.estado==="Pagada"?money(x.valor):"P"}),money(suma(mias.filter(x=>x.estado==="Pagada"))),money(suma(mias.filter(x=>x.estado!=="Pagada")))]}),
+  pie:["Total","",...MESES.map((_,i)=>money(suma(pag.filter(x=>x.mes==i+1)))),money(suma(pag)),money(suma(l.filter(x=>x.estado!=="Pagada")))]}}
+ if(t==="morosos"){const l=db.alicuotas.filter(x=>x.estado!=="Pagada").sort((a,b)=>porCasa(a,b)||a.anio-b.anio||a.mes-b.mes);
+  return{sub:"Todos los periodos generados",cab:["Mz","Villa","Responsable","Periodo","Valor"],filas:l.map(x=>[x.mz,x.villa,nombreDe(x.propietario),`${MESES[x.mes-1]} ${x.anio}`,money(x.valor)]),nota:`Total pendiente: ${money(suma(l))}`}}
+ if(t==="propietarios")return{sub:"Registro actual",cab:["Mz","Villa","Nombre","Tipo","Teléfono","Correo"],filas:[...db.propietarios].sort(porCasa).map(p=>[p.mz,p.villa,p.nombre,p.tipo,p.telefono,p.correo]),nota:`Total: ${db.propietarios.length}`};
+ if(t==="vehiculos")return{sub:"Registro actual",cab:["Placa","Marca","Color","Responsable"],filas:db.vehiculos.map(v=>[v.placa,v.marca,v.color,ownerTxt(v.propietario)]),nota:`Total: ${db.vehiculos.length}`};
+ return{sub:"Todas las solicitudes",cab:["Fecha de uso","Solicitante","Requerimiento","Detalle","Estado"],filas:[...db.solicitudes].sort((a,b)=>a.fecha.localeCompare(b.fecha)).map(x=>[x.fecha,ownerTxt(x.propietario),x.tipo,x.detalle,x.estado]),nota:`Total: ${db.solicitudes.length}`};
+}
+function reportes(m){
+ const d=datosReporte(),titulo=REPORTES.find(r=>r[0]===rep.tipo)[1];
+ m.innerHTML=`<h1 class="noprint">Reportes</h1><div class="bar noprint">${sel("Reporte","rt",REPORTES,rep.tipo,"rep.tipo=this.value;render()")}
+ ${rep.tipo==="mes"?sel("Mes","rm",optMes(),rep.mes,"rep.mes=+this.value;render()"):""}${["mes","anio"].includes(rep.tipo)?sel("Año","ra",optAnio(),rep.anio,"rep.anio=+this.value;render()"):""}
+ <button onclick="imprimir()">🖨️ Imprimir / PDF</button><button class="sec" onclick="csv()">Descargar Excel (CSV)</button></div>
+ <div class="card"><div class="ph"><b>${esc(db.config.nombre)}</b><br>Generado el ${hoy()} por ${esc(me.nombre)}</div><h2>${titulo}</h2><p>${esc(d.sub)}</p>
+ ${tabla(d.cab,d.filas.map(f=>f.map(esc)),d.pie?.map(esc))}<p><b>${esc(d.nota||"")}</b></p></div>`;
+}
+function imprimir(){
+ const e=document.createElement("style");e.textContent=rep.tipo==="anio"?"@page{size:A4 landscape}":"@page{size:A4 portrait}";
+ document.head.append(e);print();e.remove();
+}
+function descargar(nombre,texto,tipo){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([texto],{type:tipo}));a.download=nombre;a.click();URL.revokeObjectURL(a.href)}
+function csv(){
+ const d=datosReporte();
+ // el apóstrofo evita que Excel ejecute como fórmula un texto ingresado por un usuario
+ const q=v=>{let t=String(v??"");if(/^[=+\-@]/.test(t))t="'"+t;return'"'+t.replace(/"/g,'""')+'"'};
+ descargar(`reporte-${rep.tipo}-${hoy()}.csv`,"﻿"+[d.cab,...d.filas,...(d.pie?[d.pie]:[])].map(f=>f.map(q).join(";")).join("\r\n"),"text/csv;charset=utf-8");
+}
+function ajustes(m){
+ m.innerHTML=`<h1>Ajustes</h1><div class="card" style="max-width:520px">
+ <p><label>Nombre de la urbanización (sale en los reportes)</label><input id="cn" value="${esc(db.config.nombre)}"></p>
+ <p><label>Valor de la alícuota mensual ($)</label><input id="cv" type="number" min="0.01" step="0.01" value="${esc(db.config.valor)}"></p>
+ <button onclick="guardarAjustes()">Guardar</button><hr>
+ <p><button class="sec" onclick="descargar('respaldo-'+hoy()+'.json',JSON.stringify(db),'application/json')">Descargar respaldo</button></p>
+ <label>Restaurar un respaldo</label><input type="file" accept=".json" onchange="restaurar(this.files[0])"></div>`;
+}
+function guardarAjustes(){
+ const v=+$("#cv").value;if(!(v>0))return alert("Ingrese un valor mayor a cero");
+ db.config={nombre:$("#cn").value.trim()||"Urbanización",valor:v};save();aviso("Ajustes guardados");
+}
+async function restaurar(f){
+ try{
+  const d=JSON.parse(await f.text());
+  if(!["usuarios","propietarios","vehiculos","solicitudes"].every(k=>Array.isArray(d[k])))throw 0;
+  const n=migrar(d);
+  [n.usuarios,n.propietarios,n.vehiculos,n.solicitudes,n.alicuotas].forEach(l=>l.forEach(x=>x.id=Number(x.id)));
+  if(!n.usuarios.some(u=>u.rol==="Administrador"))throw 0;
+  if(!confirm("Se reemplazarán todos los datos actuales. ¿Continuar?"))return;
+  db=n;save();location.reload();
+ }catch(e){alert("El archivo no es un respaldo válido")}
 }
 $("#flog").onsubmit=e=>{
  e.preventDefault();
