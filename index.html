@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Portal de la Urbanización</title>
 <style>
-:root{--p:#14532d;--p2:#166534;--bg:#f4f6f5;--c:#fff;--t:#1f2937;--m:#6b7280;--b:#e5e7eb}
+:root{--p:#005a9e;--p2:#0067c0;--bg:#f4f6f5;--c:#fff;--t:#1f2937;--m:#6b7280;--b:#e5e7eb}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t)}
 .hide{display:none!important}
 #login{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#14532d,#22624a)}
@@ -40,7 +40,7 @@ form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
 nav{width:250px;background:linear-gradient(180deg,#0f3d24,#14532d)}
 nav button{display:flex;align-items:center;gap:12px;border-left:3px solid transparent}nav button.on{border-left-color:#fbbf24;font-weight:600}
 nav .marca{display:flex;gap:10px;align-items:center;padding:4px 6px 14px;margin-bottom:8px;border-bottom:1px solid #ffffff2e}.marca span{display:block;font-size:12px;opacity:.7;font-weight:400}
-h1{padding-bottom:10px;border-bottom:3px solid #14532d22}.stats .card{border-top:4px solid var(--p2)}
+h1{padding-bottom:10px;border-bottom:3px solid #0067c022}.stats .card{border-top:4px solid var(--p2)}
 tr.det>td{background:#f0f5f2;padding:14px;white-space:normal}
 @media(max-width:760px){nav{width:100%}nav .marca{display:none}nav button{border-left:0}}
 @media print{.logo{display:none}}
@@ -48,7 +48,7 @@ tr.det>td{background:#f0f5f2;padding:14px;white-space:normal}
 .stats .card.alerta{border-top-color:#b91c1c}.stats .alerta b{color:#b91c1c}
 .graf{overflow-x:auto}.graf svg{width:100%;min-width:560px;height:auto;font-size:12px;fill:var(--m)}
 .res.susp{background:#fef3c7;border:3px solid #d97706}
-.burbuja{width:44px;height:44px;border-radius:12px;display:inline-grid;place-items:center;flex:none;background:color-mix(in srgb,var(--k,#166534) 13%,#fff);color:var(--k,#166534)}.burbuja .ic{width:26px;height:26px}
+.burbuja{width:44px;height:44px;border-radius:12px;display:inline-grid;place-items:center;flex:none;background:color-mix(in srgb,var(--k,#0067c0) 13%,#fff);color:var(--k,#0067c0)}.burbuja .ic{width:26px;height:26px}
 h1{display:flex;align-items:center;gap:12px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px;margin-bottom:16px}
 button.kpi{display:flex;gap:14px;align-items:center;text-align:left;background:#fff;color:var(--t);border:1px solid var(--b);border-radius:14px;padding:16px;box-shadow:0 1px 3px #0000000d;transition:.2s}
@@ -60,11 +60,17 @@ button.kpi:hover{transform:translateY(-2px);box-shadow:0 10px 24px #0000001a}
 .resumen{display:flex;flex-wrap:wrap;gap:28px;padding:6px 0 14px}.resumen b{font-size:20px}
 .lienzo{position:relative}.graf .col:hover path{filter:brightness(1.25)}
 .tip{display:none;position:absolute;transform:translate(-50%,-120%);background:#111827;color:#fff;border-radius:8px;padding:7px 12px;font-size:12px;pointer-events:none;white-space:nowrap}.tip b{display:block;font-size:15px}
-.leyenda{font-size:12px;color:var(--m);margin:6px 0 0}.leyenda i{display:inline-block;width:11px;height:11px;border-radius:3px;background:#166534;margin:0 6px 0 12px}.leyenda i.p{height:3px;vertical-align:3px;background:#d97706}
+.leyenda{font-size:12px;color:var(--m);margin:6px 0 0}.leyenda i{display:inline-block;width:11px;height:11px;border-radius:3px;background:#0067c0;margin:0 6px 0 12px}.leyenda i.p{height:3px;vertical-align:3px;background:#d97706}
 .vacio{text-align:center;color:var(--m);padding:50px 0}.vacio .ic{width:48px;height:48px}
 .dona svg{display:block;width:190px;margin:0 auto 14px}.dt{font-size:4.6px;font-weight:700;fill:var(--t)}.ds{font-size:2.8px;fill:var(--m)}
 .dona ul{list-style:none;padding:0;margin:0;font-size:13px}.dona li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--b)}.dona i{width:10px;height:10px;border-radius:50%;flex:none}.dona li b{margin-left:auto}
 .res .ic{width:30px;height:30px}
+nav{background:#eef2f9;color:#1b1b1b;border-right:1px solid #d9dee8;font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif}
+nav button{background:none;color:#1b1b1b;border-radius:6px}nav button .ic{color:#0067c0}
+nav button:hover{background:#ffffffb3}nav button.on{background:#fff;border-left-color:#0067c0;box-shadow:0 1px 3px #0000001a}
+nav .marca{border-bottom-color:#d9dee8}nav .marca .ic{color:#0067c0}nav small{color:#5f6672;opacity:1}
+nav.oscuro{background:#202020;color:#fff;border-right-color:#333}nav.oscuro button{color:#fff}nav.oscuro button .ic,nav.oscuro .marca .ic{color:#4cc2ff}
+nav.oscuro button:hover{background:#ffffff14}nav.oscuro button.on{background:#ffffff1f;border-left-color:#4cc2ff}nav.oscuro .marca{border-bottom-color:#383838}nav.oscuro small{color:#b8b8b8}
 </style>
 </head>
 <body>
@@ -134,6 +140,7 @@ function render(){
  if(me.rol!=="Guardia")html+=link(["servicios","✅ Consulta de servicios"])+link(["reportes","Reportes"]);
  if(admin)html+="<small>ADMINISTRACIÓN</small>"+[["propietarios","👤 Propietarios"],["vehiculos","🚗 Vehículos"],["alicuotas","💵 Alícuotas"],["convenios","🤝 Convenios"],["solicitudes","📋 Solicitudes"],["usuarios","🔐 Usuarios"],["ajustes","⚙️ Ajustes"]].map(link).join("");
  $("#nav").innerHTML=html+`<button onclick="location.reload()">${ic("salir")}<span>Salir</span></button>`;
+ $("#nav").classList.toggle("oscuro",db.config.menu==="oscuro");
  const m=$("#main");
  if(view==="inicio"){inicio(m)
  }else if(view==="alicuotas"){alicuotas(m)
@@ -281,6 +288,7 @@ function ajustes(m){
  <p><label>Valor de la alícuota mensual ($)</label><input id="cv" type="number" min="0.01" step="0.01" value="${esc(db.config.valor)}"></p>
  <p><label>URL del servicio de correo (Apps Script, termina en /exec)</label><input id="mu" type="url" value="${esc(correoCfg().url)}"></p>
  <p><label>Clave del servicio de correo</label><input id="mk" type="password" value="${esc(correoCfg().clave)}"></p>
+ <p><label>Color del menú</label><select id="cm"><option value="claro">Claro (Windows 11)</option><option value="oscuro" ${db.config.menu==="oscuro"?"selected":""}>Oscuro (Windows 11)</option></select></p>
  <button onclick="guardarAjustes()">Guardar</button>
  <p>Correos de pagos y convenios pendientes: <b>${db.cola.length}</b> ${db.cola.length?`<button class="sm sec" onclick="enviarCola(db.cola)">Reintentar</button>`:""}</p><hr>
  <p><button class="sec" onclick="descargar('respaldo-'+hoy()+'.json',JSON.stringify(db),'application/json')">Descargar respaldo</button></p>
@@ -291,7 +299,7 @@ function guardarAjustes(){
  const url=$("#mu").value.trim();
  if(url&&!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url))return alert("La URL debe ser de script.google.com y terminar en /exec");
  try{localStorage.setItem("portal-correo",JSON.stringify({url,clave:$("#mk").value}))}catch(e){}
- db.config={nombre:$("#cn").value.trim()||"Urbanización",valor:v};save();aviso("Ajustes guardados");
+ db.config={nombre:$("#cn").value.trim()||"Urbanización",valor:v,menu:$("#cm").value};save();render();aviso("Ajustes guardados");
 }
 async function restaurar(f){
  try{
@@ -530,7 +538,7 @@ function grafico(){
  const conCobro=datos.filter(d=>d[1]),prom=total/conCobro.length,cada=Math.ceil(datos.length/10);
  return `<div class="resumen"><div><small>Total cobrado</small><b>${money(total)}</b></div><div><small>Promedio por ${porDia?"día":"mes"} con cobros</small><b>${money(prom)}</b></div><div><small>Pagos registrados</small><b>${dentro.length}</b></div></div>
  <div class="lienzo"><div class="graf"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cobros por ${porDia?"día":"mes"}">
- <defs><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#22a35a"/><stop offset="1" stop-color="#0f4d2c"/></linearGradient></defs>
+ <defs><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4cc2ff"/><stop offset="1" stop-color="#0067c0"/></linearGradient></defs>
  ${[0,1,2,3,4].map(i=>{const v=paso4*i;return `<line x1="${x0}" x2="${W-10}" y1="${y(v)}" y2="${y(v)}" stroke="#e5e7eb" ${i?'stroke-dasharray="3 4"':""}/><text x="${x0-8}" y="${y(v)+4}" text-anchor="end">$${+v.toFixed(2)}</text>`}).join("")}
  ${datos.map(([et,v],i)=>{const x=x0+i*paso+(paso-ancho)/2,h=v/tope*alto,r=Math.min(6,ancho/2,h);return `<g class="col">
  ${v?`<path d="M${x} ${y0}v${-(h-r)}q0 ${-r} ${r} ${-r}h${ancho-2*r}q${r} 0 ${r} ${r}v${h-r}z" fill="url(#gb)"/>`:""}
