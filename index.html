@@ -44,6 +44,10 @@ h1{padding-bottom:10px;border-bottom:3px solid #14532d22}.stats .card{border-top
 tr.det>td{background:#f0f5f2;padding:14px;white-space:normal}
 @media(max-width:760px){nav{width:100%}nav .marca{display:none}nav button{border-left:0}}
 @media print{.logo{display:none}}
+.stats button.card{border:0;border-top:4px solid var(--p2);color:var(--t);text-align:left;cursor:pointer;display:block}.stats button.card:hover{box-shadow:0 6px 18px #0002;transform:translateY(-2px)}
+.stats .card.alerta{border-top-color:#b91c1c}.stats .alerta b{color:#b91c1c}
+.graf{overflow-x:auto}.graf svg{width:100%;min-width:560px;height:auto;font-size:12px;fill:var(--m)}
+.res.susp{background:#fef3c7;border:3px solid #d97706}
 </style>
 </head>
 <body>
@@ -114,9 +118,7 @@ function render(){
  if(admin)html+="<small>ADMINISTRACIÓN</small>"+[["propietarios","👤 Propietarios"],["vehiculos","🚗 Vehículos"],["alicuotas","💵 Alícuotas"],["convenios","🤝 Convenios"],["solicitudes","📋 Solicitudes"],["usuarios","🔐 Usuarios"],["ajustes","⚙️ Ajustes"]].map(link).join("");
  $("#nav").innerHTML=html+`<button onclick="location.reload()">${ic("salir")}<span>Salir</span></button>`;
  const m=$("#main");
- if(view==="inicio"){
-  const mes=db.alicuotas.filter(x=>x.anio==anioHoy()&&x.mes==mesHoy());
-  m.innerHTML=`<h1>Resumen</h1><div class="stats">${[["Residentes",db.propietarios.length],["Vehículos",db.vehiculos.length],["Solicitudes pendientes",db.solicitudes.filter(s=>s.estado==="Pendiente").length],[`Recaudado ${MESES[mesHoy()-1]}`,money(suma(mes.filter(x=>x.estado==="Pagada")))],[`Por cobrar ${MESES[mesHoy()-1]}`,money(suma(mes.filter(x=>x.estado!=="Pagada")))],["Villas con servicios inactivos",casasLista().filter(c=>estadoCasa(c).inactivo).length],["Total pendiente acumulado",money(suma(db.alicuotas.filter(x=>x.estado!=="Pagada")))]].map(([t,n])=>`<div class="card">${t}<b>${n}</b></div>`).join("")}</div>`;
+ if(view==="inicio"){inicio(m)
  }else if(view==="alicuotas"){alicuotas(m)
  }else if(view==="reportes"){reportes(m)
  }else if(view==="servicios"){servicios(m)
@@ -133,7 +135,8 @@ function buscar(q){
  const v=db.vehiculos.find(v=>norm(v.placa)===n);
  if(!v){r.innerHTML=`<div class="res no"><b>⛔ NO REGISTRADO</b><br>Verificar antes de permitir el ingreso</div>`;return}
  const p=owner(v.propietario)||{};
- r.innerHTML=`<div class="res ok"><b>✅ ES DE LA ETAPA</b><br>${esc(p.nombre)}<br>Mz ${esc(p.mz)} · Villa ${esc(p.villa)} · ${esc(p.tipo)}<br>${esc(v.marca)} ${esc(v.color)}</div>`;
+ const susp=!!owner(v.propietario)&&estadoCasa(p).inactivo;
+ r.innerHTML=`<div class="res ${susp?"susp":"ok"}"><b>${susp?"⚠️ ES DE LA ETAPA<br>CON SERVICIOS SUSPENDIDOS":"✅ ES DE LA ETAPA"}</b><br>${esc(p.nombre)}<br>Mz ${esc(p.mz)} · Villa ${esc(p.villa)} · ${esc(p.tipo)}<br>${esc(v.marca)} ${esc(v.color)}</div>`;
 }
 
 function crud(m){
@@ -434,6 +437,59 @@ async function notificar(lista){
   if(r.error)alert(r.error);
  }catch(e){alert("No se pudieron enviar los avisos: "+e.message)}
  finally{enviando=false}
+}
+// ---- Inicio: indicadores, gráfico de cobros y morosos ----
+let rango={desde:new Date(anioHoy(),mesHoy()-6,1).toLocaleDateString("sv-SE"),hasta:hoy()};
+// dinero recibido según la fecha de pago (en convenios cuenta el dividendo, no la alícuota que cubre)
+const cobros=()=>[...db.alicuotas.filter(x=>x.estado==="Pagada"&&x.forma!=="Convenio").map(x=>({fecha:x.fecha,valor:x.valor})),
+ ...db.convenios.flatMap(v=>v.cuotas.filter(q=>q.pagada).map(q=>({fecha:q.pagada,valor:q.valor})))];
+const listaMorosos=()=>casasLista().map(c=>({c,e:estadoCasa(c),venc:deudasDe(c).filter(x=>vencida(x)&&!enConvenio(x))}))
+ .filter(x=>x.venc.length||x.e.incumplido).sort((a,b)=>b.e.deuda-a.e.deuda);
+
+function inicio(m){
+ const mes=db.alicuotas.filter(x=>x.anio==anioHoy()&&x.mes==mesHoy()),mor=listaMorosos(),nom=MESES[mesHoy()-1];
+ const card=(t,n,fn,cls="")=>`<button class="card ${cls}" onclick="${fn}">${t}<b>${n}</b></button>`;
+ m.innerHTML=`<h1>Resumen</h1><div class="stats">
+ ${card("Morosos",mor.length,"document.querySelector('#morosos').scrollIntoView({behavior:'smooth'})","alerta")}
+ ${card("Villas con servicios inactivos",casasLista().filter(c=>estadoCasa(c).inactivo).length,"go('servicios')","alerta")}
+ ${card("Total pendiente acumulado",money(suma(db.alicuotas.filter(x=>x.estado!=="Pagada"))),"rep.tipo='morosos';go('reportes')")}
+ ${card("Recaudado de alícuotas de "+nom,money(suma(mes.filter(x=>x.estado==="Pagada"))),"go('alicuotas')")}
+ ${card("Por cobrar "+nom,money(suma(mes.filter(x=>x.estado!=="Pagada"))),"go('alicuotas')")}
+ ${card("Residentes",db.propietarios.length,"go('propietarios')")}
+ ${card("Vehículos",db.vehiculos.length,"go('vehiculos')")}
+ ${card("Solicitudes pendientes",db.solicitudes.filter(s=>s.estado==="Pendiente").length,"go('solicitudes')")}</div><br>
+ <div class="card"><h3>Cobros por fecha de pago</h3><div class="bar">
+ <div><label>Desde</label><input type="date" value="${rango.desde}" onchange="cambiarRango('desde',this.value)"></div>
+ <div><label>Hasta</label><input type="date" value="${rango.hasta}" onchange="cambiarRango('hasta',this.value)"></div></div>${grafico()}</div><br>
+ <div class="card" id="morosos"><h3>Morosos</h3>
+ ${mor.length?tabla(["Mz","Villa","Responsable","Meses vencidos","Deuda total","Servicios","Acceso directo"],mor.map(({c,e,venc})=>[esc(c.mz),esc(c.villa),esc(c.nombre),venc.length,money(e.deuda),
+ e.inactivo?tag("Inactivos"):tag("Activos"),
+ (venc.length?`<button class="sm" onclick="irCobrar(${venc[0].id})">Cobrar</button> `:"")+`<button class="sm sec" onclick="irConvenio(${c.id})">Convenio</button>`])):"<p>No hay villas morosas. 🎉</p>"}</div>`;
+}
+function cambiarRango(k,v){if(!v)return;rango[k]=v;if(rango.desde>rango.hasta)rango[k==="desde"?"hasta":"desde"]=v;render()}
+function grafico(){
+ // hasta 31 días se muestra por día; rangos mayores, por mes
+ const ini=new Date(rango.desde+"T00:00"),fin=new Date(rango.hasta+"T00:00"),porDia=(fin-ini)/864e5<31;
+ const grupos=new Map();
+ for(let d=porDia?new Date(ini):new Date(ini.getFullYear(),ini.getMonth(),1);d<=fin&&grupos.size<36;porDia?d.setDate(d.getDate()+1):d.setMonth(d.getMonth()+1))
+  grupos.set(d.toLocaleDateString("sv-SE").slice(0,porDia?10:7),0);
+ const dentro=cobros().filter(c=>c.fecha>=rango.desde&&c.fecha<=rango.hasta);
+ dentro.forEach(c=>{const k=c.fecha.slice(0,porDia?10:7);if(grupos.has(k))grupos.set(k,grupos.get(k)+Math.round(c.valor*100))});
+ const datos=[...grupos].map(([k,v])=>[porDia?k.slice(8)+"/"+k.slice(5,7):MESES[+k.slice(5)-1].slice(0,3)+" "+k.slice(2,4),v/100]);
+ const total=suma(dentro);
+ if(!total)return `<p>No hay cobros registrados en esas fechas.</p>`;
+ const W=900,H=260,max=Math.max(...datos.map(d=>d[1])),paso=(W-20)/datos.length,ancho=Math.min(paso*.65,60),pocos=datos.length<=12;
+ return `<p>Total cobrado en el periodo: <b>${money(total)}</b></p><div class="graf"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cobros por ${porDia?"día":"mes"}">
+ <line x1="10" x2="${W-10}" y1="220" y2="220" stroke="#d1d5db"/>
+ ${datos.map(([et,v],i)=>{const h=v/max*180,x=10+i*paso+(paso-ancho)/2,cx=x+ancho/2;return `<g><title>${et}: ${money(v)}</title><rect x="${x}" y="${220-h}" width="${ancho}" height="${h}" rx="3" fill="#166534"/>
+ ${v&&(pocos||v===max)?`<text x="${cx}" y="${212-h}" text-anchor="middle">${money(v)}</text>`:""}
+ ${pocos||i%Math.ceil(datos.length/12)===0?`<text x="${cx}" y="240" text-anchor="middle">${et}</text>`:""}</g>`}).join("")}</svg></div>`;
+}
+function irCobrar(id){const x=db.alicuotas.find(a=>a.id===id);per={anio:+x.anio,mes:+x.mes};go("alicuotas");const i=$('#main input[placeholder="Buscar..."]');i.value=nombreDe(x.propietario);filtrar(i.value)}
+function irConvenio(idCasa){
+ const c=owner(idCasa),v=db.convenios.find(v=>casa(v)===casa(c)&&["Solicitado","Aprobado"].includes(v.estado));
+ verConv=v?v.id:0;go("convenios");
+ const sel=$('select[name="casa"]');if(!v&&sel)sel.value=idCasa;
 }
 $("#flog").onsubmit=e=>{
  e.preventDefault();
