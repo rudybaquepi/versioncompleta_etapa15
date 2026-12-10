@@ -57,12 +57,13 @@ const seed={
  solicitudes:[],
  alicuotas:[],
  convenios:[],
+ cola:[],
  config:{nombre:"Urbanización",valor:25},
  version:2
 };
 function migrar(d){
  if(!d.version){const g=d.usuarios.find(u=>u.usuario==="guardia");if(g)g.rol="Guardia";if(!d.usuarios.some(u=>u.usuario==="consultor"))d.usuarios.push({...seed.usuarios[2]});d.version=2}
- d.alicuotas=d.alicuotas||[];d.convenios=d.convenios||[];d.config=d.config||{...seed.config};return d;
+ d.alicuotas=d.alicuotas||[];d.convenios=d.convenios||[];d.cola=d.cola||[];d.config=d.config||{...seed.config};return d;
 }
 let db=structuredClone(seed);try{const d=JSON.parse(localStorage.getItem("portal"));if(d)db=migrar(d)}catch(e){}
 const save=()=>{try{localStorage.setItem("portal",JSON.stringify(db))}catch(e){}};
@@ -197,8 +198,10 @@ function generar(){
 function pagar(id){
  const f=$("#fpago").value;if(!f)return alert("Indique la fecha de pago");
  Object.assign(db.alicuotas.find(x=>x.id===id),{estado:"Pagada",fecha:f,forma:$("#forma").value});save();render();aviso("Pago registrado");
+ const x=db.alicuotas.find(a=>a.id===id);
+ encolar("pago-"+id,x,{tipo:"pago",concepto:`Alícuota ${MESES[x.mes-1]} ${x.anio}`,valor:x.valor,fecha:x.fecha,forma:x.forma});
 }
-function anular(id){if(!confirm("¿Anular este pago?"))return;Object.assign(db.alicuotas.find(x=>x.id===id),{estado:"Pendiente",fecha:"",forma:""});save();render()}
+function anular(id){if(!confirm("¿Anular este pago?"))return;descartar("pago-"+id);Object.assign(db.alicuotas.find(x=>x.id===id),{estado:"Pendiente",fecha:"",forma:""});save();render()}
 function quitar(id){if(!confirm("¿Eliminar este cobro?"))return;db.alicuotas=db.alicuotas.filter(x=>x.id!==id);save();render()}
 
 const REPORTES=[["mes","Alícuotas por mes"],["anio","Alícuotas por año"],["morosos","Valores pendientes"],["propietarios","Propietarios e inquilinos"],["vehiculos","Vehículos"],["solicitudes","Solicitudes"],["servicios","Estado de servicios"],["convenios","Convenios de pago"]];
@@ -245,7 +248,8 @@ function ajustes(m){
  <p><label>Valor de la alícuota mensual ($)</label><input id="cv" type="number" min="0.01" step="0.01" value="${esc(db.config.valor)}"></p>
  <p><label>URL del servicio de correo (Apps Script, termina en /exec)</label><input id="mu" type="url" value="${esc(correoCfg().url)}"></p>
  <p><label>Clave del servicio de correo</label><input id="mk" type="password" value="${esc(correoCfg().clave)}"></p>
- <button onclick="guardarAjustes()">Guardar</button><hr>
+ <button onclick="guardarAjustes()">Guardar</button>
+ <p>Correos de pagos y convenios pendientes: <b>${db.cola.length}</b> ${db.cola.length?`<button class="sm sec" onclick="enviarCola(db.cola)">Reintentar</button>`:""}</p><hr>
  <p><button class="sec" onclick="descargar('respaldo-'+hoy()+'.json',JSON.stringify(db),'application/json')">Descargar respaldo</button></p>
  <label>Restaurar un respaldo</label><input type="file" accept=".json" onchange="restaurar(this.files[0])"></div>`;
 }
@@ -325,6 +329,7 @@ function crearConvenio(e){
  for(let i=0;i<n;i++){const f=new Date(a,mm-1+i,1),v=Math.floor(resto/n)+(i===n-1?resto%n:0);cuotas.push({nombre:`${i+1} de ${n}`,vence:fechaDe(f.getFullYear(),f.getMonth()+1),valor:v/100,pagada:""})}
  db.convenios.push({id:Date.now(),propietario:c.id,mz:c.mz,villa:c.villa,creado:hoy(),estado:"Solicitado",total,alicuotas:deudas.map(x=>x.id),cuotas,nota:d.nota});
  save();render();aviso("Solicitud de convenio creada");
+ correoConvenio(db.convenios.at(-1));
 }
 function resolver(id,estado){
  const v=db.convenios.find(x=>x.id===id);
@@ -335,6 +340,7 @@ function resolver(id,estado){
  }
  if(!confirm(`¿Marcar el convenio como ${estado}?`))return;
  v.estado=estado;save();render();
+ descartar("conv-"+v.id);correoConvenio(v);
 }
 function cuota(id,j,pagar){
  const v=db.convenios.find(x=>x.id===id);
@@ -347,6 +353,9 @@ function cuota(id,j,pagar){
   else{disp=0;Object.assign(x,{estado:"Pendiente",fecha:"",forma:""})}});
  v.estado=v.cuotas.every(q=>q.pagada)?"Cumplido":"Aprobado";
  save();render();aviso(pagar?"Pago registrado":"Pago anulado");
+ const q=v.cuotas[j],ref=`cuota-${v.id}-${j}`;
+ if(pagar)encolar(ref,v,{tipo:"pago",concepto:`Convenio, ${q.nombre==="Abono inicial"?"abono inicial":"cuota "+q.nombre}`,valor:q.valor,fecha:q.pagada,forma:"Convenio",saldo:Math.round((v.total-abonado(v))*100)/100});
+ else descartar(ref);
 }
 function acta(id){
  const v=db.convenios.find(x=>x.id===id);
@@ -361,6 +370,34 @@ function acta(id){
 // ---- Aviso por correo ----
 function correoCfg(){try{return JSON.parse(localStorage.getItem("portal-correo"))||{url:"",clave:""}}catch(e){return{url:"",clave:""}}}
 let enviando=false;
+const correoConvenio=v=>encolar("conv-"+v.id,v,{tipo:"convenio",estado:v.estado,total:v.total,cuotas:v.cuotas});
+// x: alícuota o convenio (tiene propietario, mz y villa). Lo que no salga queda en cola para reintentar.
+function encolar(ref,x,datos){
+ if(!correoCfg().url)return;
+ const item={id:Date.now()+Math.random(),ref,correo:owner(x.propietario)?.correo,nombre:nombreDe(x.propietario),mz:x.mz,villa:x.villa,...datos};
+ db.cola.push(item);save();enviarCola([item]);
+}
+function descartar(ref){db.cola=db.cola.filter(c=>c.ref!==ref);save()}
+async function llamarCorreo(avisos){
+ const cfg=correoCfg();
+ const r=await (await fetch(cfg.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({clave:cfg.clave,urbanizacion:db.config.nombre,avisos})})).json();
+ if(!r.ok)throw new Error(r.error);
+ if(r.version!==2&&avisos.some(a=>a.tipo))throw new Error("Actualice correo.gs e implemente una nueva versión");
+ return r;
+}
+const enCurso=new Set();
+async function enviarCola(items){
+ items=items.filter(i=>!enCurso.has(i.id));
+ if(!items.length)return;
+ items.forEach(i=>enCurso.add(i.id));
+ try{
+  const r=await llamarCorreo(items);
+  db.cola=db.cola.filter(c=>!r.enviados.includes(c.id));save();
+  aviso(`${r.enviados.length} de ${items.length} correo(s) enviado(s)`);
+  if(r.error)alert(r.error);
+ }catch(e){alert("El registro se guardó, pero el correo quedó pendiente (reintente en Ajustes): "+e.message)}
+ finally{items.forEach(i=>enCurso.delete(i.id));if(view==="ajustes")render()}
+}
 async function notificar(lista){
  const cfg=correoCfg();
  if(!cfg.url)return alert("Configure el servicio de correo en Ajustes (archivo correo.gs).");
@@ -369,8 +406,7 @@ async function notificar(lista){
  enviando=true;aviso("Enviando avisos...");
  const avisos=lista.map(x=>({id:x.id,correo:owner(x.propietario)?.correo,nombre:nombreDe(x.propietario),mz:x.mz,villa:x.villa,periodo:`${MESES[x.mes-1]} ${x.anio}`,valor:x.valor,vence:vence(x)}));
  try{
-  const r=await (await fetch(cfg.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({clave:cfg.clave,urbanizacion:db.config.nombre,avisos})})).json();
-  if(!r.ok)throw new Error(r.error);
+  const r=await llamarCorreo(avisos);
   db.alicuotas.forEach(x=>{if(r.enviados.includes(x.id))x.notificada=hoy()});save();
   if(view==="alicuotas")render();
   aviso(`${r.enviados.length} de ${avisos.length} correo(s) enviado(s)`);
