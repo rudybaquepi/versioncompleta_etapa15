@@ -28,7 +28,7 @@ form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
 .res{margin-top:16px;padding:20px;border-radius:12px;text-align:center;font-size:18px}.ok{background:#dcfce7;border:2px solid #16a34a}.no{background:#fee2e2;border:2px solid #dc2626}
 @media(max-width:760px){#app{flex-direction:column}nav{width:100%;flex-direction:row;overflow-x:auto;padding:8px}nav button{white-space:nowrap}nav small,nav b{display:none}main{padding:14px}}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}.bar>div{min-width:150px}
-.Pagada{background:#dcfce7}.num{text-align:right}tfoot td{font-weight:700}
+.Pagada,.Activos,.Aprobado,.Cumplido{background:#dcfce7}.Vencida,.Inactivos,.Rechazado,.Anulado{background:#fee2e2}.Solicitado,.Convenio{background:#fef9c3}.num{text-align:right}tfoot td{font-weight:700}
 #toast{position:fixed;right:16px;bottom:16px;background:#111827;color:#fff;padding:12px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:.3s;z-index:9}#toast.on{opacity:1}
 .ph{display:none}
 @page{margin:12mm}
@@ -56,12 +56,13 @@ const seed={
  vehiculos:[{id:1,propietario:"1",placa:"GAB-1234",marca:"Chevrolet",color:"Blanco"}],
  solicitudes:[],
  alicuotas:[],
+ convenios:[],
  config:{nombre:"Urbanización",valor:25},
  version:2
 };
 function migrar(d){
  if(!d.version){const g=d.usuarios.find(u=>u.usuario==="guardia");if(g)g.rol="Guardia";if(!d.usuarios.some(u=>u.usuario==="consultor"))d.usuarios.push({...seed.usuarios[2]});d.version=2}
- d.alicuotas=d.alicuotas||[];d.config=d.config||{...seed.config};return d;
+ d.alicuotas=d.alicuotas||[];d.convenios=d.convenios||[];d.config=d.config||{...seed.config};return d;
 }
 let db=structuredClone(seed);try{const d=JSON.parse(localStorage.getItem("portal"));if(d)db=migrar(d)}catch(e){}
 const save=()=>{try{localStorage.setItem("portal",JSON.stringify(db))}catch(e){}};
@@ -95,15 +96,17 @@ function render(){
  let html=`<b>🏘️ ${esc(me.nombre)}</b>`;
  if(admin)html+=link(["inicio","🏠 Inicio"]);
  html+=link(["consulta","🔍 Consultar placa"]);
- if(me.rol!=="Guardia")html+=link(["reportes","🖨️ Reportes"]);
- if(admin)html+="<small>ADMINISTRACIÓN</small>"+[["propietarios","👤 Propietarios"],["vehiculos","🚗 Vehículos"],["alicuotas","💵 Alícuotas"],["solicitudes","📋 Solicitudes"],["usuarios","🔐 Usuarios"],["ajustes","⚙️ Ajustes"]].map(link).join("");
+ if(me.rol!=="Guardia")html+=link(["servicios","✅ Consulta de servicios"])+link(["reportes","🖨️ Reportes"]);
+ if(admin)html+="<small>ADMINISTRACIÓN</small>"+[["propietarios","👤 Propietarios"],["vehiculos","🚗 Vehículos"],["alicuotas","💵 Alícuotas"],["convenios","🤝 Convenios"],["solicitudes","📋 Solicitudes"],["usuarios","🔐 Usuarios"],["ajustes","⚙️ Ajustes"]].map(link).join("");
  $("#nav").innerHTML=html+`<button onclick="location.reload()">↩ Salir</button>`;
  const m=$("#main");
  if(view==="inicio"){
   const mes=db.alicuotas.filter(x=>x.anio==anioHoy()&&x.mes==mesHoy());
-  m.innerHTML=`<h1>Resumen</h1><div class="stats">${[["Residentes",db.propietarios.length],["Vehículos",db.vehiculos.length],["Solicitudes pendientes",db.solicitudes.filter(s=>s.estado==="Pendiente").length],[`Recaudado ${MESES[mesHoy()-1]}`,money(suma(mes.filter(x=>x.estado==="Pagada")))],[`Por cobrar ${MESES[mesHoy()-1]}`,money(suma(mes.filter(x=>x.estado!=="Pagada")))],["Total pendiente acumulado",money(suma(db.alicuotas.filter(x=>x.estado!=="Pagada")))]].map(([t,n])=>`<div class="card">${t}<b>${n}</b></div>`).join("")}</div>`;
+  m.innerHTML=`<h1>Resumen</h1><div class="stats">${[["Residentes",db.propietarios.length],["Vehículos",db.vehiculos.length],["Solicitudes pendientes",db.solicitudes.filter(s=>s.estado==="Pendiente").length],[`Recaudado ${MESES[mesHoy()-1]}`,money(suma(mes.filter(x=>x.estado==="Pagada")))],[`Por cobrar ${MESES[mesHoy()-1]}`,money(suma(mes.filter(x=>x.estado!=="Pagada")))],["Villas con servicios inactivos",casasLista().filter(c=>estadoCasa(c).inactivo).length],["Total pendiente acumulado",money(suma(db.alicuotas.filter(x=>x.estado!=="Pagada")))]].map(([t,n])=>`<div class="card">${t}<b>${n}</b></div>`).join("")}</div>`;
  }else if(view==="alicuotas"){alicuotas(m)
  }else if(view==="reportes"){reportes(m)
+ }else if(view==="servicios"){servicios(m)
+ }else if(view==="convenios"){convenios(m)
  }else if(view==="ajustes"){ajustes(m)
  }else if(view==="consulta"){
   m.innerHTML=`<h1>Consultar placa</h1><div class="card" style="max-width:440px;margin:auto"><input id="placa" placeholder="ABC-1234" oninput="buscar(this.value)"><div id="res"></div></div>`;
@@ -134,6 +137,7 @@ function crud(m){
   if(d.placa){d.placa=d.placa.toUpperCase().trim();if(rows.some(r=>r.id!==editing&&norm(r.placa)===norm(d.placa)))return alert("Esa placa ya está registrada")}
   if(d.usuario&&rows.some(r=>r.id!==editing&&r.usuario===d.usuario))return alert("Ese usuario ya existe");
   if(editing===me.id&&view==="usuarios"&&d.rol!=="Administrador")return alert("No puede quitarse su propio rol de administrador");
+  if(view==="solicitudes"&&d.estado!=="Rechazada"&&estadoCasa(owner(d.propietario)).inactivo)return alert("SERVICIOS INACTIVOS: la villa tiene valores vencidos. Registre el pago o un convenio antes de atender la solicitud.");
   if(editing)Object.assign(cur,d);else rows.push({id:Date.now(),...d});
   save();go(view);aviso("Guardado");
  };
@@ -142,7 +146,7 @@ function filtrar(q){document.querySelectorAll("tbody tr").forEach(tr=>tr.classLi
 function editar(id){editing=id;render();scrollTo(0,0)}
 function borrar(id){
  if(view==="usuarios"&&id===me.id)return alert("No puede eliminar su propio usuario");
- if(view==="propietarios"&&[...db.vehiculos,...db.solicitudes,...db.alicuotas].some(x=>x.propietario==id))return alert("Tiene vehículos, solicitudes o alícuotas asociadas");
+ if(view==="propietarios"&&[...db.vehiculos,...db.solicitudes,...db.alicuotas,...db.convenios].some(x=>x.propietario==id))return alert("Tiene vehículos, solicitudes alícuotas o convenios asociados");
  if(!confirm("¿Eliminar registro?"))return;
  db[view]=db[view].filter(r=>r.id!==id);save();go(view);
 }
@@ -168,12 +172,14 @@ function alicuotas(m){
  m.innerHTML=`<h1>Alícuotas</h1><div class="card"><div class="bar">
  ${sel("Mes","am",optMes(),per.mes,"per.mes=+this.value;render()")}${sel("Año","aa",optAnio(),per.anio,"per.anio=+this.value;render()")}
  <div><label>Valor ($)</label><input id="av" type="number" min="0.01" step="0.01" value="${esc(db.config.valor)}"></div>
- <button onclick="generar()">Generar cobros del mes</button></div>
+ <button onclick="generar()">Generar cobros del mes</button>
+ <button class="sec" onclick="notificar(delPeriodo(per).filter(x=>x.estado!=='Pagada'&&!x.notificada))">✉️ Enviar avisos pendientes</button></div>
+ <p>Vence el <b>${vence(per)}</b>. ${correoCfg().url?"Los avisos por correo se envían al generar.":"Correo automático sin configurar (ver Ajustes)."}</p>
  <p>Recaudado: <b>${money(suma(l.filter(x=>x.estado==="Pagada")))}</b> · Pendiente: <b>${money(suma(l.filter(x=>x.estado!=="Pagada")))}</b></p>
  <div class="bar"><div><label>Forma de pago al cobrar</label><select id="forma"><option>Transferencia</option><option>Efectivo</option><option>Depósito</option></select></div><div><label>Fecha de pago</label><input id="fpago" type="date" value="${hoy()}"></div></div>
  <input placeholder="Buscar..." oninput="filtrar(this.value)">
- ${tabla(["Mz","Villa","Responsable","Valor","Estado","Pago",""],l.map(x=>[esc(x.mz),esc(x.villa),esc(nombreDe(x.propietario)),money(x.valor),tag(x.estado),x.estado==="Pagada"?esc(x.fecha+" · "+x.forma):"—",
- (x.estado==="Pagada"?`<button class="sm sec" onclick="anular(${x.id})">Anular pago</button>`:`<button class="sm" onclick="pagar(${x.id})">Registrar pago</button> <button class="sm red" onclick="quitar(${x.id})">Eliminar</button>`)]))}</div>`;
+ ${tabla(["Mz","Villa","Responsable","Valor","Estado","Pago","Aviso",""],l.map(x=>[esc(x.mz),esc(x.villa),esc(nombreDe(x.propietario)),money(x.valor),tag(estadoAli(x)),x.estado==="Pagada"?esc(x.fecha+" · "+x.forma):"—",x.notificada?"✉️ "+esc(x.notificada):"—",
+ (enConvenio(x)?"Ver Convenios":x.estado==="Pagada"?`<button class="sm sec" onclick="anular(${x.id})">Anular pago</button>`:`<button class="sm" onclick="pagar(${x.id})">Registrar pago</button> <button class="sm red" onclick="quitar(${x.id})">Eliminar</button>`)]))}</div>`;
 }
 function generar(){
  const valor=Math.round($("#av").value*100)/100;
@@ -183,8 +189,10 @@ function generar(){
  db.propietarios.forEach(p=>{if(!casas[casa(p)]||p.tipo==="Propietario")casas[casa(p)]=p});
  const ya=new Set(delPeriodo(per).map(casa));
  const nuevos=Object.values(casas).filter(p=>!ya.has(casa(p)));
+ const base=Date.now(),creados=nuevos.map((p,i)=>base+i);
  nuevos.forEach((p,i)=>db.alicuotas.push({id:Date.now()+i,propietario:p.id,mz:p.mz,villa:p.villa,anio:per.anio,mes:per.mes,valor,estado:"Pendiente",fecha:"",forma:""}));
  db.config.valor=valor;save();render();aviso(nuevos.length?`${nuevos.length} cobro(s) generado(s)`:"Ese mes ya está generado");
+ if(creados.length&&correoCfg().url)notificar(db.alicuotas.filter(x=>creados.includes(x.id)));
 }
 function pagar(id){
  const f=$("#fpago").value;if(!f)return alert("Indique la fecha de pago");
@@ -193,11 +201,11 @@ function pagar(id){
 function anular(id){if(!confirm("¿Anular este pago?"))return;Object.assign(db.alicuotas.find(x=>x.id===id),{estado:"Pendiente",fecha:"",forma:""});save();render()}
 function quitar(id){if(!confirm("¿Eliminar este cobro?"))return;db.alicuotas=db.alicuotas.filter(x=>x.id!==id);save();render()}
 
-const REPORTES=[["mes","Alícuotas por mes"],["anio","Alícuotas por año"],["morosos","Valores pendientes"],["propietarios","Propietarios e inquilinos"],["vehiculos","Vehículos"],["solicitudes","Solicitudes"]];
+const REPORTES=[["mes","Alícuotas por mes"],["anio","Alícuotas por año"],["morosos","Valores pendientes"],["propietarios","Propietarios e inquilinos"],["vehiculos","Vehículos"],["solicitudes","Solicitudes"],["servicios","Estado de servicios"],["convenios","Convenios de pago"]];
 function datosReporte(){
  const t=rep.tipo;
  if(t==="mes"){const l=delPeriodo(rep);return{sub:`${MESES[rep.mes-1]} ${rep.anio}`,cab:["Mz","Villa","Responsable","Valor","Estado","Fecha de pago","Forma"],
-  filas:l.map(x=>[x.mz,x.villa,nombreDe(x.propietario),money(x.valor),x.estado,x.fecha,x.forma]),
+  filas:l.map(x=>[x.mz,x.villa,nombreDe(x.propietario),money(x.valor),estadoAli(x),x.fecha,x.forma]),
   nota:`Emitido: ${money(suma(l))} · Recaudado: ${money(suma(l.filter(x=>x.estado==="Pagada")))} · Pendiente: ${money(suma(l.filter(x=>x.estado!=="Pagada")))}`}}
  if(t==="anio"){const l=db.alicuotas.filter(x=>x.anio==rep.anio),pag=l.filter(x=>x.estado==="Pagada");
   const casas=[...new Map(l.sort(porCasa).map(x=>[casa(x),x])).values()];
@@ -206,6 +214,8 @@ function datosReporte(){
   pie:["Total","",...MESES.map((_,i)=>money(suma(pag.filter(x=>x.mes==i+1)))),money(suma(pag)),money(suma(l.filter(x=>x.estado!=="Pagada")))]}}
  if(t==="morosos"){const l=db.alicuotas.filter(x=>x.estado!=="Pagada").sort((a,b)=>porCasa(a,b)||a.anio-b.anio||a.mes-b.mes);
   return{sub:"Todos los periodos generados",cab:["Mz","Villa","Responsable","Periodo","Valor"],filas:l.map(x=>[x.mz,x.villa,nombreDe(x.propietario),`${MESES[x.mes-1]} ${x.anio}`,money(x.valor)]),nota:`Total pendiente: ${money(suma(l))}`}}
+ if(t==="servicios"){const l=casasLista().map(c=>[c,estadoCasa(c)]);return{sub:"Estado al "+hoy(),cab:["Mz","Villa","Responsable","Meses vencidos","Deuda total","Servicios"],filas:l.map(([c,e])=>[c.mz,c.villa,c.nombre,e.meses,money(e.deuda),e.inactivo?"INACTIVOS":"Activos"]),nota:`Villas inactivas: ${l.filter(([,e])=>e.inactivo).length}`}}
+ if(t==="convenios")return{sub:"Todos los convenios",cab:["N.º","Mz","Villa","Responsable","Fecha","Total","Abonado","Saldo","Estado"],filas:db.convenios.map((c,i)=>[i+1,c.mz,c.villa,nombreDe(c.propietario),c.creado,money(c.total),money(abonado(c)),money(c.total-abonado(c)),c.estado])};
  if(t==="propietarios")return{sub:"Registro actual",cab:["Mz","Villa","Nombre","Tipo","Teléfono","Correo"],filas:[...db.propietarios].sort(porCasa).map(p=>[p.mz,p.villa,p.nombre,p.tipo,p.telefono,p.correo]),nota:`Total: ${db.propietarios.length}`};
  if(t==="vehiculos")return{sub:"Registro actual",cab:["Placa","Marca","Color","Responsable"],filas:db.vehiculos.map(v=>[v.placa,v.marca,v.color,ownerTxt(v.propietario)]),nota:`Total: ${db.vehiculos.length}`};
  return{sub:"Todas las solicitudes",cab:["Fecha de uso","Solicitante","Requerimiento","Detalle","Estado"],filas:[...db.solicitudes].sort((a,b)=>a.fecha.localeCompare(b.fecha)).map(x=>[x.fecha,ownerTxt(x.propietario),x.tipo,x.detalle,x.estado]),nota:`Total: ${db.solicitudes.length}`};
@@ -233,12 +243,17 @@ function ajustes(m){
  m.innerHTML=`<h1>Ajustes</h1><div class="card" style="max-width:520px">
  <p><label>Nombre de la urbanización (sale en los reportes)</label><input id="cn" value="${esc(db.config.nombre)}"></p>
  <p><label>Valor de la alícuota mensual ($)</label><input id="cv" type="number" min="0.01" step="0.01" value="${esc(db.config.valor)}"></p>
+ <p><label>URL del servicio de correo (Apps Script, termina en /exec)</label><input id="mu" type="url" value="${esc(correoCfg().url)}"></p>
+ <p><label>Clave del servicio de correo</label><input id="mk" type="password" value="${esc(correoCfg().clave)}"></p>
  <button onclick="guardarAjustes()">Guardar</button><hr>
  <p><button class="sec" onclick="descargar('respaldo-'+hoy()+'.json',JSON.stringify(db),'application/json')">Descargar respaldo</button></p>
  <label>Restaurar un respaldo</label><input type="file" accept=".json" onchange="restaurar(this.files[0])"></div>`;
 }
 function guardarAjustes(){
  const v=+$("#cv").value;if(!(v>0))return alert("Ingrese un valor mayor a cero");
+ const url=$("#mu").value.trim();
+ if(url&&!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url))return alert("La URL debe ser de script.google.com y terminar en /exec");
+ try{localStorage.setItem("portal-correo",JSON.stringify({url,clave:$("#mk").value}))}catch(e){}
  db.config={nombre:$("#cn").value.trim()||"Urbanización",valor:v};save();aviso("Ajustes guardados");
 }
 async function restaurar(f){
@@ -246,11 +261,122 @@ async function restaurar(f){
   const d=JSON.parse(await f.text());
   if(!["usuarios","propietarios","vehiculos","solicitudes"].every(k=>Array.isArray(d[k])))throw 0;
   const n=migrar(d);
-  [n.usuarios,n.propietarios,n.vehiculos,n.solicitudes,n.alicuotas].forEach(l=>l.forEach(x=>x.id=Number(x.id)));
+  [n.usuarios,n.propietarios,n.vehiculos,n.solicitudes,n.alicuotas,n.convenios].forEach(l=>l.forEach(x=>x.id=Number(x.id)));
   if(!n.usuarios.some(u=>u.rol==="Administrador"))throw 0;
   if(!confirm("Se reemplazarán todos los datos actuales. ¿Continuar?"))return;
   db=n;save();location.reload();
  }catch(e){alert("El archivo no es un respaldo válido")}
+}
+// ---- Vencimientos y estado de servicios ----
+const DIA_VENCE=5, MESES_INACTIVA=2;
+const fechaDe=(anio,mes)=>`${anio}-${String(mes).padStart(2,"0")}-0${DIA_VENCE}`;
+const vence=x=>fechaDe(x.anio,x.mes);
+const vencida=x=>x.estado!=="Pagada"&&hoy()>vence(x);
+const enConvenio=x=>db.convenios.some(c=>["Aprobado","Cumplido"].includes(c.estado)&&c.alicuotas.includes(x.id));
+const estadoAli=x=>x.estado==="Pagada"?"Pagada":enConvenio(x)?"Convenio":vencida(x)?"Vencida":"Pendiente";
+const abonado=c=>suma(c.cuotas.filter(q=>q.pagada));
+function casasLista(){
+ const r={};db.propietarios.forEach(p=>{if(!r[casa(p)]||p.tipo==="Propietario")r[casa(p)]=p});
+ return Object.values(r).sort(porCasa);
+}
+function estadoCasa(c){
+ const k=casa(c),deudas=db.alicuotas.filter(x=>casa(x)===k&&x.estado!=="Pagada");
+ const meses=deudas.filter(x=>vencida(x)&&!enConvenio(x)).length;
+ const conv=db.convenios.filter(v=>casa(v)===k&&v.estado==="Aprobado");
+ const incumplido=conv.some(v=>v.cuotas.some(q=>!q.pagada&&hoy()>q.vence));
+ const saldoConv=conv.reduce((t,v)=>t+v.total-abonado(v),0);
+ const cubierto=suma(deudas.filter(enConvenio));
+ return{meses,incumplido,convenio:conv.length>0,deuda:suma(deudas)-cubierto+saldoConv,inactivo:meses>=MESES_INACTIVA||incumplido};
+}
+function servicios(m){
+ m.innerHTML=`<h1>Consulta de servicios</h1><div class="card"><input placeholder="Buscar por nombre, Mz o villa..." oninput="filtrar(this.value)">
+ ${tabla(["Mz","Villa","Responsable","Meses vencidos","Deuda total","Servicios"],casasLista().map(c=>{const e=estadoCasa(c);return[esc(c.mz),esc(c.villa),esc(c.nombre),e.meses,money(e.deuda),
+ e.inactivo?`<span class="tag Inactivos"><b>SERVICIOS INACTIVOS</b></span>${e.incumplido?" convenio incumplido":""}`:`<span class="tag Activos">Servicios activos</span>${e.convenio?" con convenio":""}`]}))}</div>`;
+}
+
+// ---- Convenios de pago ----
+function convenios(m){
+ const morosas=casasLista().filter(c=>deudasDe(c).some(vencida)&&!db.convenios.some(v=>casa(v)===casa(c)&&["Solicitado","Aprobado"].includes(v.estado)));
+ const sig=new Date(anioHoy(),mesHoy(),1).toLocaleDateString("sv-SE").slice(0,7);
+ m.innerHTML=`<h1>Convenios de pago</h1><div class="card"><h3>Nueva solicitud</h3>${morosas.length?`<form class="grid" onsubmit="crearConvenio(event)">
+ <div><label>Villa morosa</label><select name="casa">${morosas.map(c=>`<option value="${c.id}">Mz ${esc(c.mz)} V ${esc(c.villa)} · ${esc(c.nombre)} · ${money(suma(deudasDe(c)))}</option>`).join("")}</select></div>
+ <div><label>Abono inicial ($)</label><input name="abono" type="number" min="0" step="0.01" value="0" required></div>
+ <div><label>Número de cuotas</label><input name="n" type="number" min="1" max="24" value="3" required></div>
+ <div><label>Mes de la primera cuota</label><input name="inicio" type="month" value="${sig}" required></div>
+ <div><label>Observación</label><input name="nota"></div>
+ <div><button>Crear solicitud</button></div></form>`:"<p>No hay villas morosas sin convenio.</p>"}</div>
+ ${db.convenios.map((v,i)=>`<br><div class="card"><h3>Convenio N.º ${i+1} · Mz ${esc(v.mz)} V ${esc(v.villa)} · ${esc(nombreDe(v.propietario))} ${tag(v.estado)}</h3>
+ <p>Total ${money(v.total)} · Abonado ${money(abonado(v))} · Saldo ${money(v.total-abonado(v))} ${esc(v.nota)}</p>
+ ${tabla(["Cuota","Vence","Valor","Estado",""],v.cuotas.map((q,j)=>[esc(q.nombre),esc(q.vence),money(q.valor),q.pagada?"Pagada "+esc(q.pagada):v.estado==="Aprobado"&&hoy()>q.vence?tag("Vencida"):"Pendiente",
+ v.estado!=="Aprobado"&&v.estado!=="Cumplido"?"":q.pagada?`<button class="sm sec" onclick="cuota(${v.id},${j},false)">Anular pago</button>`:`<button class="sm" onclick="cuota(${v.id},${j},true)">Registrar pago</button>`]))}
+ <p>${v.estado==="Solicitado"?`<button onclick="resolver(${v.id},'Aprobado')">Aprobar</button> <button class="red" onclick="resolver(${v.id},'Rechazado')">Rechazar</button>`:""}
+ ${v.estado==="Aprobado"?`<button class="red" onclick="resolver(${v.id},'Anulado')">Anular convenio</button>`:""}
+ <button class="sec" onclick="acta(${v.id})">🖨️ Imprimir acuerdo</button></p></div>`).join("")}`;
+}
+const deudasDe=c=>db.alicuotas.filter(x=>casa(x)===casa(c)&&x.estado!=="Pagada").sort((a,b)=>a.anio-b.anio||a.mes-b.mes);
+function crearConvenio(e){
+ e.preventDefault();
+ const d=Object.fromEntries(new FormData(e.target)),c=owner(d.casa),deudas=deudasDe(c);
+ const total=suma(deudas),tc=Math.round(total*100),ab=Math.round(d.abono*100),n=+d.n,resto=tc-ab;
+ if(ab<0||resto<n)return alert("El abono debe ser menor que la deuda");
+ const [a,mm]=d.inicio.split("-").map(Number);
+ if(fechaDe(a,mm)<hoy())return alert("La primera cuota ya estaría vencida. Elija un mes posterior.");
+ const cuotas=ab?[{nombre:"Abono inicial",vence:hoy(),valor:ab/100,pagada:""}]:[];
+ for(let i=0;i<n;i++){const f=new Date(a,mm-1+i,1),v=Math.floor(resto/n)+(i===n-1?resto%n:0);cuotas.push({nombre:`${i+1} de ${n}`,vence:fechaDe(f.getFullYear(),f.getMonth()+1),valor:v/100,pagada:""})}
+ db.convenios.push({id:Date.now(),propietario:c.id,mz:c.mz,villa:c.villa,creado:hoy(),estado:"Solicitado",total,alicuotas:deudas.map(x=>x.id),cuotas,nota:d.nota});
+ save();render();aviso("Solicitud de convenio creada");
+}
+function resolver(id,estado){
+ const v=db.convenios.find(x=>x.id===id);
+ if(estado==="Aprobado"){
+  const vigentes=v.alicuotas.every(i=>db.alicuotas.some(x=>x.id===i&&x.estado!=="Pagada"));
+  if(!vigentes||v.cuotas.some(q=>q.vence<hoy()&&q.nombre!=="Abono inicial"))return alert("La solicitud está desactualizada (deuda o fechas cambiaron). Rechácela y cree una nueva.");
+  v.cuotas.forEach(q=>{if(q.nombre==="Abono inicial")q.vence=hoy()});
+ }
+ if(!confirm(`¿Marcar el convenio como ${estado}?`))return;
+ v.estado=estado;save();render();
+}
+function cuota(id,j,pagar){
+ const v=db.convenios.find(x=>x.id===id);
+ if(!pagar&&!confirm("¿Anular el pago de esta cuota?"))return;
+ v.cuotas[j].pagada=pagar?hoy():"";
+ // lo abonado cubre las alícuotas desde la más antigua
+ let disp=Math.round(abonado(v)*100);
+ v.alicuotas.forEach(i=>{const x=db.alicuotas.find(a=>a.id===i),c=Math.round(x.valor*100);
+  if(disp>=c){disp-=c;if(x.estado!=="Pagada")Object.assign(x,{estado:"Pagada",fecha:hoy(),forma:"Convenio"})}
+  else{disp=0;Object.assign(x,{estado:"Pendiente",fecha:"",forma:""})}});
+ v.estado=v.cuotas.every(q=>q.pagada)?"Cumplido":"Aprobado";
+ save();render();aviso(pagar?"Pago registrado":"Pago anulado");
+}
+function acta(id){
+ const v=db.convenios.find(x=>x.id===id);
+ $("#main").innerHTML=`<p class="noprint"><button onclick="print()">🖨️ Imprimir / PDF</button> <button class="sec" onclick="render()">Volver</button></p>
+ <div class="card"><h2>Acuerdo de pago de alícuotas</h2><p><b>${esc(db.config.nombre)}</b> · Fecha: ${esc(v.creado)} · Estado: ${esc(v.estado)}</p>
+ <p>Yo, <b>${esc(nombreDe(v.propietario))}</b>, responsable de la Mz ${esc(v.mz)}, Villa ${esc(v.villa)}, reconozco una deuda de <b>${money(v.total)}</b> por las alícuotas de ${v.alicuotas.map(i=>{const x=db.alicuotas.find(a=>a.id===i);return MESES[x.mes-1]+" "+x.anio}).join(", ")} y me comprometo a pagarla así:</p>
+ ${tabla(["Cuota","Fecha límite","Valor"],v.cuotas.map(q=>[esc(q.nombre),esc(q.vence),money(q.valor)]))}
+ <p>El atraso en cualquier cuota deja los servicios inactivos. Las nuevas alícuotas se pagan aparte, hasta el día ${DIA_VENCE} de cada mes.</p>
+ <p style="margin-top:70px">______________________ &nbsp;&nbsp;&nbsp;&nbsp; ______________________<br>Responsable de la villa &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Administración</p></div>`;
+}
+
+// ---- Aviso por correo ----
+function correoCfg(){try{return JSON.parse(localStorage.getItem("portal-correo"))||{url:"",clave:""}}catch(e){return{url:"",clave:""}}}
+let enviando=false;
+async function notificar(lista){
+ const cfg=correoCfg();
+ if(!cfg.url)return alert("Configure el servicio de correo en Ajustes (archivo correo.gs).");
+ if(!lista.length)return aviso("No hay avisos pendientes");
+ if(enviando)return aviso("Ya hay un envío en curso");
+ enviando=true;aviso("Enviando avisos...");
+ const avisos=lista.map(x=>({id:x.id,correo:owner(x.propietario)?.correo,nombre:nombreDe(x.propietario),mz:x.mz,villa:x.villa,periodo:`${MESES[x.mes-1]} ${x.anio}`,valor:x.valor,vence:vence(x)}));
+ try{
+  const r=await (await fetch(cfg.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({clave:cfg.clave,urbanizacion:db.config.nombre,avisos})})).json();
+  if(!r.ok)throw new Error(r.error);
+  db.alicuotas.forEach(x=>{if(r.enviados.includes(x.id))x.notificada=hoy()});save();
+  if(view==="alicuotas")render();
+  aviso(`${r.enviados.length} de ${avisos.length} correo(s) enviado(s)`);
+  if(r.error)alert(r.error);
+ }catch(e){alert("No se pudieron enviar los avisos: "+e.message)}
+ finally{enviando=false}
 }
 $("#flog").onsubmit=e=>{
  e.preventDefault();
